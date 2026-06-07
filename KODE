@@ -1,0 +1,87 @@
+#include <DHT.h>
+#include <LiquidCrystal_I2C.h>
+
+// === PIN DEFINITION ===
+#define DHT_PIN     4       // DHT22 di pin D4
+#define SOIL_PIN    A0      // Soil Moisture di A0
+#define RELAY_PIN   5       // Relay di D5
+
+// === KONFIGURASI ===
+#define DHT_TYPE    DHT22
+#define SOIL_KERING 500     // Nilai > 700 = tanah kering → pompa NYALA
+#define SOIL_BASAH  300     // Nilai < 300 = tanah basah → pompa MATI
+
+DHT dht(DHT_PIN, DHT_TYPE);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  Serial.begin(9600);
+  
+  pinMode(DHT_PIN, INPUT_PULLUP); // <-- tambahan pull-up internal
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, HIGH); // Relay OFF dulu
+  
+  dht.begin();
+  delay(2000); // tunggu DHT22 siap
+  
+  lcd.init();
+  lcd.backlight();
+  
+  lcd.setCursor(0, 0);
+  lcd.print("  Auto Watering ");
+  lcd.setCursor(0, 1);
+  lcd.print("  Initializing..");
+  delay(2000);
+  lcd.clear();
+}
+
+void loop() {
+  // === BACA SENSOR ===
+  float suhu       = dht.readTemperature();
+  float kelembaban = dht.readHumidity();
+  int   tanah      = analogRead(SOIL_PIN);
+
+  // === DEBUG SERIAL ===
+  Serial.print("Suhu: ");      Serial.print(suhu);
+  Serial.print("C | Hum: ");   Serial.print(kelembaban);
+  Serial.print("% | Tanah: "); Serial.println(tanah);
+
+  // === CEK DHT22 ===
+  if (isnan(suhu) || isnan(kelembaban)) {
+    lcd.setCursor(0, 0);
+    lcd.print("DHT Error!      ");
+    lcd.setCursor(0, 1);
+    lcd.print("Cek Koneksi!    ");
+    Serial.println("Gagal baca DHT22!");
+    delay(2000);
+    return;
+  }
+
+  // === TAMPILAN LCD BARIS 1: Suhu & Kelembaban Udara ===
+  lcd.setCursor(0, 0);
+  lcd.print("S:");
+  lcd.print(suhu, 1);
+  lcd.print("C H:");
+  lcd.print(kelembaban, 1);
+  lcd.print("%  ");
+
+  // === LOGIKA PENYIRAMAN BERDASARKAN SOIL ===
+  if (tanah > SOIL_KERING) {
+    digitalWrite(RELAY_PIN, LOW);
+    lcd.setCursor(0, 1);
+    lcd.print("Kering! Menyiram");
+    Serial.println("Status: Menyiram");
+  } else if (tanah < SOIL_BASAH) {
+    digitalWrite(RELAY_PIN, HIGH);
+    lcd.setCursor(0, 1);
+    lcd.print("Tanah Basah OK  ");
+    Serial.println("Status: Basah OK");
+  } else {
+    digitalWrite(RELAY_PIN, HIGH);
+    lcd.setCursor(0, 1);
+    lcd.print("Tanah Lembab OK ");
+    Serial.println("Status: Lembab OK");
+  }
+
+  delay(2000);
+}
